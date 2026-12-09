@@ -22,6 +22,7 @@ Variables d'environnement à définir pour n8n :
 | `N8N_BLOCK_ENV_ACCESS_IN_NODE` | `false` | Autorise les workflows à lire les variables ci-dessus |
 | `N8N_RUNNERS_ENABLED` | `true` | Exécution des nœuds *Code* dans un processus séparé |
 | `DOCUMIND_ALERT_EMAIL` | votre adresse | Destinataire des e-mails (facultatif) |
+| `DOCUMIND_FROM_EMAIL` | adresse du compte SMTP | Expéditeur : Gmail impose l'adresse du compte connecté |
 
 Démarrage (le drapeau est nécessaire avec Node 22.11 : certaines dépendances de n8n sont des
 modules ES chargés par `require()`, ce que Node active par défaut seulement à partir de 22.12) :
@@ -80,7 +81,9 @@ Chaque jour ouvré à 18 h, ou à la demande avec `curl -X POST http://localhost
 
 Les deux nœuds SMTP sont **désactivés** dans les fichiers livrés : sans identifiants, tout le reste
 fonctionne (ingestion, décision, archivage, export CSV). Pour les activer : *Credentials* → *SMTP*
-(ex. Gmail : `smtp.gmail.com`, port 465, SSL, mot de passe d'application), associer ces identifiants
+(ex. Gmail : `smtp.gmail.com`, port 465, SSL/TLS activé, mot de passe d'application de 16 caractères
+sans espaces ; laisser **Client Host Name** vide : un nom invalide, par exemple avec un espace, fait
+couper la connexion par Gmail avec « Connection closed unexpectedly »), associer ces identifiants
 aux nœuds *Envoyer e-mail* et *Envoyer le rapport*, puis les réactiver (clic droit → *Activate*).
 
 ## Vérification réalisée

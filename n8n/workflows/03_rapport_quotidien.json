@@ -117,7 +117,7 @@
     },
     {
       "parameters": {
-        "fromEmail": "documind@example.com",
+        "fromEmail": "={{ 'DocuMind <' + ($env.DOCUMIND_FROM_EMAIL || 'documind@example.com') + '>' }}",
         "toEmail": "={{ $env.DOCUMIND_ALERT_EMAIL || 'gestionnaire@example.com' }}",
         "subject": "={{ $json.subject }}",
         "emailFormat": "text",
