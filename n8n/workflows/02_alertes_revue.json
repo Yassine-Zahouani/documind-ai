@@ -1,0 +1,201 @@
+{
+  "name": "DocuMind - 02 Alertes et archivage des événements",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "documind-events",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "b1",
+      "name": "Événement DocuMind (Webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "documind-events"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.body.event }}",
+              "rightValue": "document.needs_review",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2",
+      "name": "Revue nécessaire ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const e = $input.first().json.body;\nconst url = ($env.DOCUMIND_UI_URL || 'http://localhost:8501');\nreturn [{ json: {\n  subject: `[DocuMind] Document à vérifier : ${e.filename}`,\n  text: `Le document « ${e.filename} » (#${e.document_id}) nécessite une vérification manuelle.\\n` +\n        `Statut : ${e.status}\\nType détecté : ${e.doc_type ?? 'inconnu'}\\n` +\n        `Confiance : ${e.type_confidence ?? '-'}\\n` + (e.error ? `Erreur : ${e.error}\\n` : '') +\n        `\\nOuvrir l'interface : ${url}`,\n  ...e\n}}];"
+      },
+      "id": "b3",
+      "name": "Préparer l'alerte",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "documind@example.com",
+        "toEmail": "={{ $env.DOCUMIND_ALERT_EMAIL || 'gestionnaire@example.com' }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {}
+      },
+      "id": "b4",
+      "name": "Envoyer e-mail (SMTP)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        780,
+        200
+      ],
+      "notes": "Configurer des identifiants SMTP dans n8n (ou désactiver ce nœud).",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const e = $input.first().json.body;\nconst flat = { recu_le: new Date().toISOString(), event: e.event, document_id: e.document_id,\n  filename: e.filename, doc_type: e.doc_type, confiance: e.type_confidence };\nfor (const [k, v] of Object.entries(e.data || {})) flat[k] = Array.isArray(v) ? v.join(' | ') : v;\nreturn [{ json: flat }];"
+      },
+      "id": "b5",
+      "name": "Aplatir les données",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "options": {
+          "fileName": "={{ 'documind_' + $json.document_id + '_' + $json.event + '.json' }}"
+        }
+      },
+      "id": "b6",
+      "name": "Convertir en fichier JSON",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        780,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ ($env.DOCUMIND_ARCHIVE_DIR || '/home/node/archive') + '/' + $binary.data.fileName }}",
+        "options": {}
+      },
+      "id": "b7",
+      "name": "Archiver sur disque",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Événement DocuMind (Webhook)": {
+      "main": [
+        [
+          {
+            "node": "Revue nécessaire ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Revue nécessaire ?": {
+      "main": [
+        [
+          {
+            "node": "Préparer l'alerte",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aplatir les données",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer l'alerte": {
+      "main": [
+        [
+          {
+            "node": "Envoyer e-mail (SMTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aplatir les données": {
+      "main": [
+        [
+          {
+            "node": "Convertir en fichier JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convertir en fichier JSON": {
+      "main": [
+        [
+          {
+            "node": "Archiver sur disque",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "id": "PDIa3XxcXKjbJsVE"
+}

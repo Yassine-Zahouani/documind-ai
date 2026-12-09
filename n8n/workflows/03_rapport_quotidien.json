@@ -1,0 +1,208 @@
+{
+  "name": "DocuMind - 03 Rapport quotidien et export",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 18 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "c1",
+      "name": "Chaque jour ouvré à 18h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "documind-report",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "r0",
+      "name": "Lancer le rapport (Webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        480
+      ],
+      "webhookId": "documind-report"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.DOCUMIND_API_URL || 'http://backend:8000' }}/api/stats",
+        "options": {}
+      },
+      "id": "c2",
+      "name": "Statistiques (API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.DOCUMIND_API_URL || 'http://backend:8000' }}/api/export",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fmt",
+              "value": "csv"
+            },
+            {
+              "name": "status",
+              "value": "validated"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "c3",
+      "name": "Export CSV des documents validés",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $('Statistiques (API)').first().json;\nconst pct = v => v == null ? '-' : (v * 100).toFixed(1) + ' %';\nconst types = Object.entries(s.by_type).map(([k, v]) => `  - ${k} : ${v}`).join('\\n');\nconst text = `Rapport DocuMind du ${new Date().toLocaleDateString('fr-FR')}\\n\\n` +\n  `Documents traités : ${s.total}\\nValidés : ${s.by_status.validated || 0}\\n` +\n  `À vérifier : ${s.by_status.processed || 0}\\nErreurs : ${s.by_status.error || 0}\\n` +\n  `Confiance moyenne : ${pct(s.avg_type_confidence)}\\nPrécision des champs : ${pct(s.field_accuracy)}\\n` +\n  `Temps moyen : ${s.avg_processing_ms ?? '-'} ms\\n\\nRépartition :\\n${types}`;\nconst item = $input.first();\nreturn [{ json: { subject: 'Rapport quotidien DocuMind', text }, binary: item.binary }];"
+      },
+      "id": "c4",
+      "name": "Composer le rapport",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ ($env.DOCUMIND_ARCHIVE_DIR || '/home/node/archive') + '/export_' + $now.toFormat('yyyyMMdd') + '.csv' }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "c5",
+      "name": "Sauvegarder l'export",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        960,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "documind@example.com",
+        "toEmail": "={{ $env.DOCUMIND_ALERT_EMAIL || 'gestionnaire@example.com' }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "attachments": "data"
+        }
+      },
+      "id": "c6",
+      "name": "Envoyer le rapport (SMTP)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        960,
+        400
+      ],
+      "notes": "Configurer des identifiants SMTP dans n8n (ou désactiver ce nœud).",
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "Chaque jour ouvré à 18h": {
+      "main": [
+        [
+          {
+            "node": "Statistiques (API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Statistiques (API)": {
+      "main": [
+        [
+          {
+            "node": "Export CSV des documents validés",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Export CSV des documents validés": {
+      "main": [
+        [
+          {
+            "node": "Composer le rapport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Composer le rapport": {
+      "main": [
+        [
+          {
+            "node": "Sauvegarder l'export",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Envoyer le rapport (SMTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lancer le rapport (Webhook)": {
+      "main": [
+        [
+          {
+            "node": "Statistiques (API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "id": "rRojapRxKDHN2lpP"
+}

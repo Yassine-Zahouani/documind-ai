@@ -1,0 +1,200 @@
+{
+  "name": "DocuMind - 01 Ingestion automatique",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "documind-ingest",
+        "responseMode": "lastNode",
+        "options": {
+          "binaryPropertyName": "file"
+        }
+      },
+      "id": "a1",
+      "name": "Réception document (Webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "documind-ingest"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DOCUMIND_API_URL || 'http://backend:8000' }}/api/documents/upload",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "file0"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "a2",
+      "name": "Analyse DocuMind (API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.type_confidence }}",
+              "rightValue": 0.6,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            },
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "error",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "a3",
+      "name": "Confiance faible ou erreur ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "action",
+              "value": "revue_manuelle",
+              "type": "string"
+            },
+            {
+              "id": "s2",
+              "name": "message",
+              "value": "=Le document « {{ $json.filename }} » (#{{ $json.id }}) nécessite une vérification : type={{ $json.doc_type }}, confiance={{ $json.type_confidence }}.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a4",
+      "name": "Marquer pour revue",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        780,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s3",
+              "name": "action",
+              "value": "traitement_auto",
+              "type": "string"
+            },
+            {
+              "id": "s4",
+              "name": "message",
+              "value": "=Document « {{ $json.filename }} » classé « {{ $json.doc_type }} » automatiquement.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a5",
+      "name": "Traitement automatique OK",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        780,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Réception document (Webhook)": {
+      "main": [
+        [
+          {
+            "node": "Analyse DocuMind (API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyse DocuMind (API)": {
+      "main": [
+        [
+          {
+            "node": "Confiance faible ou erreur ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confiance faible ou erreur ?": {
+      "main": [
+        [
+          {
+            "node": "Marquer pour revue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Traitement automatique OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "id": "e0S5g5UczYNtgg7S"
+}

@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.env
+.venv/
+venv/
+storage/
+*.db
+backend/app/ml/*.joblib
+
+# Sorties n8n (archives et exports générés)
+n8n/archive/*
+!n8n/archive/.gitkeep

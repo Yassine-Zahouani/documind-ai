@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: documind
+      POSTGRES_PASSWORD: documind
+      POSTGRES_DB: documind
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U documind"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: { context: ., dockerfile: docker/backend.Dockerfile }
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgresql+psycopg2://documind:documind@db:5432/documind
+      UPLOAD_DIR: /data/uploads
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/documind-events
+    ports: ["8000:8000"]
+    volumes: [uploads:/data/uploads]
+    depends_on:
+      db: { condition: service_healthy }
+
+  frontend:
+    build: { context: ., dockerfile: docker/frontend.Dockerfile }
+    environment:
+      API_URL: http://backend:8000
+    ports: ["8501:8501"]
+    depends_on: [backend]
+
+  n8n:
+    image: n8nio/n8n:latest
+    environment:
+      DOCUMIND_API_URL: http://backend:8000
+      DOCUMIND_UI_URL: http://localhost:8501
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_RESTRICT_FILE_ACCESS_TO: /home/node/archive
+      GENERIC_TIMEZONE: Africa/Casablanca
+    ports: ["5678:5678"]
+    volumes:
+      - n8ndata:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+      - ./n8n/archive:/home/node/archive
+
+volumes:
+  pgdata:
+  uploads:
+  n8ndata:
