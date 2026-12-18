@@ -1,4 +1,5 @@
 """Connexion SQLAlchemy (PostgreSQL en production, SQLite possible pour les tests)."""
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 

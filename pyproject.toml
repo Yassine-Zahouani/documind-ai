@@ -1,0 +1,35 @@
+[project]
+name = "documind-ai"
+version = "1.1.0"
+description = "Numérisation et analyse intelligente de documents : OCR, classification, extraction"
+requires-python = ">=3.11"
+
+# ------------------------------------------------------------------ qualité du code
+[tool.black]
+line-length = 120
+target-version = ["py311"]
+extend-exclude = "(storage|data|results|mlruns|mlartifacts)/"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["storage", "data", "results", "mlruns", "mlartifacts"]
+
+[tool.ruff.lint]
+# E : erreurs de style PEP 8 · F : erreurs logiques (imports inutilisés, noms indéfinis) · I : tri des imports
+select = ["E", "F", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+# CSS, HTML et gabarits de texte embarqués : Black ne coupe pas les chaînes littérales
+"frontend/ui.py" = ["E501"]
+"frontend/app.py" = ["E501"]
+"backend/app/ml/synthetic.py" = ["E501"]
+
+# ------------------------------------------------------------------ tests
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.coverage.run]
+source = ["backend"]
+omit = ["backend/app/ml/synthetic.py"]

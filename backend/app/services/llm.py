@@ -5,6 +5,7 @@ l'application fonctionne avec ML + règles. Les sorties sont contraintes par un 
 (structured output) pour garantir un JSON valide.
 Clés gratuites : https://console.groq.com/keys · https://aistudio.google.com/apikey
 """
+
 from __future__ import annotations
 
 import copy
@@ -16,6 +17,7 @@ import time
 from functools import lru_cache
 
 from ..config import settings
+from ..monitoring import LLM_CALLS
 from .categories import CATEGORIES, DOC_TYPES, fields_for
 
 log = logging.getLogger(__name__)
@@ -93,9 +95,12 @@ def _call(prompt: str, schema: dict, attempts: int = 3) -> dict:
     for attempt in range(attempts):
         _throttle()
         try:
-            return _generate(prompt, schema)
+            out = _generate(prompt, schema)
+            LLM_CALLS.labels(settings.llm_provider, "success").inc()
+            return out
         except Exception as exc:  # 429 : quota par minute dépassé -> on attend et on réessaie
             delay = _retry_delay(exc)
+            LLM_CALLS.labels(settings.llm_provider, "rate_limited" if delay else "error").inc()
             if delay is None or delay > MAX_RETRY_WAIT_S or attempt == attempts - 1:
                 raise
             log.info("Quota LLM atteint, nouvel essai dans %.0f s", delay)
@@ -145,19 +150,24 @@ def _generate_groq(prompt: str, schema: dict) -> dict:
         try:
             resp = groq_client().chat.completions.create(
                 messages=messages,
-                response_format={"type": "json_schema",
-                                 "json_schema": {"name": "documind", "schema": strict, "strict": True}},
-                **kwargs)
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": {"name": "documind", "schema": strict, "strict": True},
+                },
+                **kwargs,
+            )
         except groq.BadRequestError as exc:
             if "json_schema" not in str(exc) and "response_format" not in str(exc):
                 raise
             log.warning("Modèle %s sans sortie json_schema : repli sur le mode JSON", settings.llm_model)
             _groq_strict_ok = False
     if not _groq_strict_ok:  # mode JSON simple : le schéma est donné dans la consigne
-        messages[1]["content"] += ("\n\nRéponds uniquement par un objet JSON conforme à ce schéma :\n"
-                                   + json.dumps(strict, ensure_ascii=False))
+        messages[1]["content"] += "\n\nRéponds uniquement par un objet JSON conforme à ce schéma :\n" + json.dumps(
+            strict, ensure_ascii=False
+        )
         resp = groq_client().chat.completions.create(
-            messages=messages, response_format={"type": "json_object"}, **kwargs)
+            messages=messages, response_format={"type": "json_object"}, **kwargs
+        )
     content = resp.choices[0].message.content
     if not content:
         raise RuntimeError(f"Réponse Groq vide ({resp.choices[0].finish_reason})")

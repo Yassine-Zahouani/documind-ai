@@ -1,4 +1,5 @@
 """Notification n8n : envoie un événement au webhook configuré (non bloquant)."""
+
 from __future__ import annotations
 
 import logging

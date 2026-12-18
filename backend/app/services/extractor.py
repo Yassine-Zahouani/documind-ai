@@ -3,16 +3,39 @@
 Fonctionne sans aucune dépendance externe ; sert de base et de repli au LLM.
 Toutes les dates sont normalisées en ISO (AAAA-MM-JJ), les montants en float.
 """
+
 from __future__ import annotations
 
 import re
 import unicodedata
 from datetime import date
 
-MONTHS = {"janvier": 1, "fevrier": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6, "juillet": 7,
-          "aout": 8, "septembre": 9, "octobre": 10, "novembre": 11, "decembre": 12,
-          "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6, "july": 7,
-          "august": 8, "september": 9, "october": 10, "november": 11, "december": 12}
+MONTHS = {
+    "janvier": 1,
+    "fevrier": 2,
+    "mars": 3,
+    "avril": 4,
+    "mai": 5,
+    "juin": 6,
+    "juillet": 7,
+    "aout": 8,
+    "septembre": 9,
+    "octobre": 10,
+    "novembre": 11,
+    "decembre": 12,
+    "january": 1,
+    "february": 2,
+    "march": 3,
+    "april": 4,
+    "may": 5,
+    "june": 6,
+    "july": 7,
+    "august": 8,
+    "september": 9,
+    "october": 10,
+    "november": 11,
+    "december": 12,
+}
 
 NAME = r"[A-ZÀ-Ý][\w'’\-]+(?:[ \t]+[A-ZÀ-Ý][\w'’\-]+)+"
 DATE_NUM = r"\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b"
@@ -96,7 +119,7 @@ def label_value(text: str, labels: list[str], pattern: str = r"[^\n]+") -> str |
         rx = re.compile(rf"(?im)^[ \t]*{strip_accents(lab)}[^\n:]{{0,25}}?[:#]\s*({pattern})")
         m = rx.search(plain)
         if m:  # on renvoie le texte original (avec accents) à la même position
-            return _clean(text[m.start(1):m.end(1)])
+            return _clean(text[m.start(1) : m.end(1)])
     return None
 
 
@@ -105,7 +128,7 @@ def date_after(text: str, labels: list[str]) -> str | None:
     for lab in labels:
         m = re.search(rf"(?i){strip_accents(lab)}[^\n\d]{{0,30}}({DATE_ANY})", plain)
         if m:
-            return parse_date(text[m.start(1):m.end(1)])
+            return parse_date(text[m.start(1) : m.end(1)])
     return None
 
 
@@ -138,12 +161,27 @@ def currency(text: str) -> str | None:
 
 # ----------------------------------------------------------------- par catégorie
 def extract_facture(text: str) -> dict:
-    num = label_value(text, ["facture n°", "facture no", "n° facture", "no facture", "numéro de facture",
-                             "facture n", "invoice no", "invoice #", "référence"], r"[A-Z0-9][\w\-/]*")
+    num = label_value(
+        text,
+        [
+            "facture n°",
+            "facture no",
+            "n° facture",
+            "no facture",
+            "numéro de facture",
+            "facture n",
+            "invoice no",
+            "invoice #",
+            "référence",
+        ],
+        r"[A-Z0-9][\w\-/]*",
+    )
     fiscal = label_value(text, ["ice", "siret", "siren", "n° tva", "tva intracommunautaire", "if"], r"[A-Z0-9 ]{6,}")
     ttc = amount_after(text, ["total ttc", "net à payer", "montant ttc", "total à payer", "total"])
     ht = amount_after(text, ["total ht", "montant ht", "sous-total", "total hors taxe"])
-    tva = amount_after(text, [r"tva\s*\(\d+[.,]?\d*\s*%\)", r"tva\s*\d+[.,]?\d*\s*%", "montant tva", "total tva", "tva"])
+    tva = amount_after(
+        text, [r"tva\s*\(\d+[.,]?\d*\s*%\)", r"tva\s*\d+[.,]?\d*\s*%", "montant tva", "total tva", "tva"]
+    )
     if ht is not None and ttc is not None and tva is None:
         tva = round(ttc - ht, 2)
     dates = find_all_dates(text)
@@ -203,16 +241,22 @@ def extract_formulaire(text: str) -> dict:
         "email": email.group(0) if email else None,
         "telephone": _clean(phone.group(0)) if phone else None,
         "date_formulaire": date_after(text, ["date :", "fait le", "date de la demande", "le "]),
-        "reference": label_value(text, ["n° de dossier", "numéro de dossier", "dossier n°", "référence", "réf"],
-                                 r"[A-Z0-9][\w\-/]*"),
+        "reference": label_value(
+            text, ["n° de dossier", "numéro de dossier", "dossier n°", "référence", "réf"], r"[A-Z0-9][\w\-/]*"
+        ),
     }
 
 
 def extract_contrat(text: str) -> dict:
     kind = None
     t = strip_accents(text.lower())
-    for k, kw in [("stage", "stage"), ("bail", "bail"), ("travail", "contrat de travail"),
-                  ("prestation", "prestation"), ("vente", "vente")]:
+    for k, kw in [
+        ("stage", "stage"),
+        ("bail", "bail"),
+        ("travail", "contrat de travail"),
+        ("prestation", "prestation"),
+        ("vente", "vente"),
+    ]:
         if kw in t:
             kind = k
             break
@@ -222,8 +266,9 @@ def extract_contrat(text: str) -> dict:
     if m := re.search(r"(?m)^\s*ET\s*:?\s*\n\s*(.+?),", text):
         p2 = _clean(m.group(1))
     dur = None
-    m = (re.search(r"(?i)pour\s+une\s+dur[ée]e\s+(?:de\s+)?(\d+\s+\w+|ind[ée]termin[ée]e)", text)
-         or re.search(r"(?i)dur[ée]e\s+(?:de\s+)?(\d+\s+\w+)", text))
+    m = re.search(r"(?i)pour\s+une\s+dur[ée]e\s+(?:de\s+)?(\d+\s+\w+|ind[ée]termin[ée]e)", text) or re.search(
+        r"(?i)dur[ée]e\s+(?:de\s+)?(\d+\s+\w+)", text
+    )
     if m:
         dur = _clean(m.group(1))
         if dur and dur.lower().startswith("ind"):
@@ -254,8 +299,13 @@ def extract_autre(text: str) -> dict:
     }
 
 
-EXTRACTORS = {"facture": extract_facture, "attestation": extract_attestation,
-              "formulaire": extract_formulaire, "contrat": extract_contrat, "autre": extract_autre}
+EXTRACTORS = {
+    "facture": extract_facture,
+    "attestation": extract_attestation,
+    "formulaire": extract_formulaire,
+    "contrat": extract_contrat,
+    "autre": extract_autre,
+}
 
 
 def extract_rules(text: str, doc_type: str) -> dict:

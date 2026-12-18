@@ -6,7 +6,30 @@ venv/
 storage/
 *.db
 backend/app/ml/*.joblib
+backend/app/ml/classifier.json
 
 # Sorties n8n (archives et exports générés)
 n8n/archive/*
 !n8n/archive/.gitkeep
+
+# Qualité, tests, couverture
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+pytest-report.xml
+.scannerwork/
+
+# MLflow (suivi des expérimentations, local)
+mlflow.db
+mlruns/
+mlartifacts/
+
+# Tests de performance JMeter
+results.jtl
+jmeter-report/
+jmeter.log
+api.log
+
+# Paquet de déploiement
+release/

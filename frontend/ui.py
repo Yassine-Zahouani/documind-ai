@@ -1,4 +1,5 @@
 """Système visuel de l'interface : feuille de style, composants HTML et thème des graphiques."""
+
 from __future__ import annotations
 
 import html
@@ -150,6 +151,7 @@ section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"][aria-current="
 </style>
 """
 
+
 def card(key: str):
     """Carte blanche bordée (conteneur Streamlit stylé via la classe st-key-card-*)."""
     return st.container(border=True, key=f"card-{key}")
@@ -173,8 +175,11 @@ def page_header(eyebrow: str, title: str, desc: str = "") -> None:
 
 
 def section(title: str, sub: str = "") -> None:
-    st.markdown(f'<div class="section-title">{esc(title)}</div>'
-                + (f'<div class="section-sub">{esc(sub)}</div>' if sub else ""), unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="section-title">{esc(title)}</div>'
+        + (f'<div class="section-sub">{esc(sub)}</div>' if sub else ""),
+        unsafe_allow_html=True,
+    )
 
 
 def type_label(t: str | None) -> str:
@@ -198,13 +203,17 @@ def conf_color(c: float) -> str:
 def meter(c: float | None) -> str:
     if c is None:
         return '<span class="mono">—</span>'
-    return (f'<div class="meter"><div class="track"><div class="fill" style="width:{c * 100:.0f}%;'
-            f'background:{conf_color(c)}"></div></div><div class="val">{c:.0%}</div></div>')
+    return (
+        f'<div class="meter"><div class="track"><div class="fill" style="width:{c * 100:.0f}%;'
+        f'background:{conf_color(c)}"></div></div><div class="val">{c:.0%}</div></div>'
+    )
 
 
 def kpi(label: str, value: str, hint: str = "") -> str:
-    return (f'<div class="kpi"><div class="kpi-label">{esc(label)}</div><div class="kpi-value">{esc(value)}</div>'
-            f'<div class="kpi-hint">{esc(hint) or "&nbsp;"}</div></div>')
+    return (
+        f'<div class="kpi"><div class="kpi-label">{esc(label)}</div><div class="kpi-value">{esc(value)}</div>'
+        f'<div class="kpi-hint">{esc(hint) or "&nbsp;"}</div></div>'
+    )
 
 
 def kpi_row(items: list[tuple[str, str, str]]) -> None:
@@ -218,15 +227,19 @@ def empty_state(title: str, text: str) -> None:
 
 
 def sidebar_status(api_url: str, health: dict) -> None:
-    llm = (f'<span class="pill ok">{esc(health.get("llm_provider", "").capitalize())} · '
-           f'{esc(health.get("llm_model", "").split("/")[-1])}</span>' if health.get("llm_available")
-           else '<span class="pill neutral">ML + règles</span>')
+    llm = (
+        f'<span class="pill ok">{esc(health.get("llm_provider", "").capitalize())} · '
+        f'{esc(health.get("llm_model", "").split("/")[-1])}</span>'
+        if health.get("llm_available")
+        else '<span class="pill neutral">ML + règles</span>'
+    )
     api = '<span class="pill ok">en ligne</span>' if health else '<span class="pill err">hors ligne</span>'
     st.markdown(
         f'<div class="side-status"><div class="row"><span>API</span>{api}</div>'
         f'<div class="row"><span>LLM</span>{llm}</div>'
         f'<div class="row"><span>Base</span><code>{esc(health.get("database", "—"))}</code></div></div>',
-        unsafe_allow_html=True)
+        unsafe_allow_html=True,
+    )
 
 
 # ---------------------------------------------------------------- graphiques
@@ -235,7 +248,8 @@ def register_plotly_theme() -> None:
     tpl.layout = go.Layout(
         font=dict(family="Inter, system-ui, sans-serif", size=12, color=INK_2),
         title=dict(font=dict(size=14, color=INK), x=0, xanchor="left"),
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
         margin=dict(l=8, r=8, t=36, b=8),
         xaxis=dict(gridcolor="#eef0f3", zeroline=False, linecolor=LINE, tickcolor=LINE),
         yaxis=dict(gridcolor="#eef0f3", zeroline=False, linecolor=LINE, tickcolor=LINE),

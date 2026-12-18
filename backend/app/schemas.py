@@ -1,4 +1,5 @@
 """Schémas Pydantic exposés par l'API."""
+
 from datetime import datetime
 from typing import Any
 

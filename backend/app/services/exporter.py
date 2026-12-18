@@ -1,4 +1,5 @@
 """Export CSV / JSON des résultats."""
+
 from __future__ import annotations
 
 import csv

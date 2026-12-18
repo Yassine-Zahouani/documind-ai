@@ -1,0 +1,278 @@
+name: DocuMind MLOps CI-CD
+
+# Chaîne complète : qualité -> tests -> SonarQube -> entraînement MLflow -> performance JMeter
+# -> déploiement Azure + smoke tests. Chaque étape doit réussir pour que la suivante démarre.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: documind-production
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.11"
+  JMETER_VERSION: "5.6.3"
+
+jobs:
+  # ==========================================================================
+  # JOB 1 : QUALITÉ DU CODE (Ruff + Black, en vérification seule)
+  # ==========================================================================
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install tools
+        run: pip install ruff black
+
+      - name: Ruff
+        run: ruff check .
+
+      - name: Black
+        run: black --check .
+
+  # ==========================================================================
+  # JOB 2 : TESTS UNITAIRES ET D'INTÉGRATION (Pytest + couverture)
+  # ==========================================================================
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install Tesseract OCR
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-fra
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Pytest
+        run: |
+          python -m pytest -v \
+            --cov=backend \
+            --cov-report=xml \
+            --cov-report=term \
+            --junitxml=pytest-report.xml
+
+      - name: Save test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            coverage.xml
+            pytest-report.xml
+
+  # ==========================================================================
+  # JOB 3 : ANALYSE SONARQUBE + QUALITY GATE
+  # ==========================================================================
+  sonarqube:
+    needs: [quality, tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-reports
+
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+
+  # ==========================================================================
+  # JOB 4 : ENTRAÎNEMENT CONTINU (MLflow, sélection et validation du modèle)
+  # ==========================================================================
+  training:
+    needs: sonarqube
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Train, compare and validate models
+        run: python -m backend.app.ml.train --min-f1 0.90
+
+      - name: Save trained model
+        uses: actions/upload-artifact@v4
+        with:
+          name: trained-model
+          path: |
+            backend/app/ml/classifier.joblib
+            backend/app/ml/classifier.json
+
+      - name: Save MLflow reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlflow-reports
+          path: |
+            mlflow.db
+            mlruns/
+            mlartifacts/
+
+  # ==========================================================================
+  # JOB 5 : TESTS DE PERFORMANCE (JMeter) + PAQUET DE DÉPLOIEMENT
+  # ==========================================================================
+  performance:
+    needs: training
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download trained model
+        uses: actions/download-artifact@v4
+        with:
+          name: trained-model
+          path: backend/app/ml
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache JMeter
+        id: jmeter-cache
+        uses: actions/cache@v4
+        with:
+          path: apache-jmeter-${{ env.JMETER_VERSION }}
+          key: jmeter-${{ env.JMETER_VERSION }}
+
+      - name: Install JMeter
+        if: steps.jmeter-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fSL https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz -o jmeter.tgz
+          tar -xzf jmeter.tgz
+
+      - name: Start FastAPI
+        env:
+          DATABASE_URL: sqlite:///./perf.db
+          LLM_ENABLED: "false"
+        run: |
+          nohup python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 > api.log 2>&1 &
+          for i in {1..60}; do
+            if curl -fs http://127.0.0.1:8000/api/health; then exit 0; fi
+            sleep 1
+          done
+          cat api.log
+          exit 1
+
+      - name: Execute JMeter
+        run: |
+          apache-jmeter-${JMETER_VERSION}/bin/jmeter -n \
+            -t performance/test.jmx \
+            -l results.jtl \
+            -e -o jmeter-report
+
+      - name: Validate performance
+        run: python performance/check_results.py results.jtl --max-error-rate 0.01 --max-p95-ms 500
+
+      - name: Save performance reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-reports
+          path: |
+            results.jtl
+            jmeter-report/
+            api.log
+
+      - name: Prepare application package
+        run: |
+          mkdir -p release
+          cp -r backend release/
+          cp requirements.txt deploy/startup.sh release/
+          find release -name "__pycache__" -prune -exec rm -rf {} +
+          ls -R release | head -40
+
+      - name: Save application package
+        uses: actions/upload-artifact@v4
+        with:
+          name: application
+          path: release/
+          include-hidden-files: false
+
+  # ==========================================================================
+  # JOB 6 : DÉPLOIEMENT AZURE APP SERVICE + SMOKE TESTS
+  # ==========================================================================
+  deploy:
+    needs: performance
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.AZURE_WEBAPP_URL }}
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Download validated application
+        uses: actions/download-artifact@v4
+        with:
+          name: application
+          path: release
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy to Azure
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          package: release
+
+      - name: Smoke tests
+        env:
+          APP_URL: ${{ vars.AZURE_WEBAPP_URL }}
+        run: |
+          curl --fail --silent --show-error \
+            --retry 20 --retry-all-errors --retry-delay 15 \
+            "$APP_URL/api/health"
+          echo
+          curl --fail --silent --show-error "$APP_URL/metrics" | grep -m1 documind_model_info
+          curl --fail --silent --show-error \
+            -X POST "$APP_URL/api/analyze" \
+            -H "Content-Type: application/json" \
+            -d '{"use_llm": false, "text": "FACTURE N° : FA-1\nTotal TTC : 120,00 MAD"}'

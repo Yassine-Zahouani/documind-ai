@@ -1,4 +1,5 @@
 """Modèle de données relationnel."""
+
 from datetime import datetime
 
 from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, func

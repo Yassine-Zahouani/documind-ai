@@ -1,4 +1,5 @@
 """Routes de gestion des documents : import, consultation, correction, suppression."""
+
 from __future__ import annotations
 
 import logging
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..database import get_db
 from ..models import Correction, Document
+from ..monitoring import CORRECTIONS, DOCUMENTS, PROCESSING_SECONDS, VALIDATIONS
 from ..schemas import DocumentOut, DocumentSummary, DocumentUpdate
 from ..services.categories import CATEGORIES, fields_for
 from ..services.notifier import notify
@@ -40,10 +42,17 @@ def process_document(db: Session, doc: Document, data: bytes, use_llm: bool | No
     try:
         ocr = extract_text(data, doc.filename)
         doc.raw_text, doc.ocr_method, doc.ocr_confidence, doc.page_count = (
-            ocr.text, ocr.method, ocr.confidence, ocr.page_count)
+            ocr.text,
+            ocr.method,
+            ocr.confidence,
+            ocr.page_count,
+        )
         res = analyze_text(ocr.text, use_llm=use_llm)
         doc.doc_type, doc.type_confidence, doc.classifier_method = (
-            res.doc_type, res.type_confidence, res.classifier_method)
+            res.doc_type,
+            res.type_confidence,
+            res.classifier_method,
+        )
         doc.extracted_data, doc.extraction_method = res.data, res.extraction_method
         doc.corrected_data = None
         doc.status, doc.error_message = "processed", None
@@ -51,20 +60,29 @@ def process_document(db: Session, doc: Document, data: bytes, use_llm: bool | No
         log.exception("Échec du traitement de %s", doc.filename)
         doc.status, doc.error_message = "error", str(exc)
     doc.processing_ms = int((time.perf_counter() - t0) * 1000)
+    DOCUMENTS.labels(doc.doc_type or "inconnu", doc.status).inc()
+    PROCESSING_SECONDS.labels(doc.ocr_method or "aucune").observe(doc.processing_ms / 1000)
     db.commit()
     db.refresh(doc)
 
-    payload = {"document_id": doc.id, "filename": doc.filename, "status": doc.status,
-               "doc_type": doc.doc_type, "type_confidence": doc.type_confidence,
-               "data": doc.extracted_data, "error": doc.error_message}
+    payload = {
+        "document_id": doc.id,
+        "filename": doc.filename,
+        "status": doc.status,
+        "doc_type": doc.doc_type,
+        "type_confidence": doc.type_confidence,
+        "data": doc.extracted_data,
+        "error": doc.error_message,
+    }
     low = doc.status == "error" or (doc.type_confidence or 0) < settings.low_confidence_threshold
     notify("document.needs_review" if low else "document.processed", payload)
     return doc
 
 
 @router.post("/upload", response_model=list[DocumentOut])
-async def upload(files: list[UploadFile] = File(...), use_llm: bool | None = Query(None),
-                 db: Session = Depends(get_db)):
+async def upload(
+    files: list[UploadFile] = File(...), use_llm: bool | None = Query(None), db: Session = Depends(get_db)
+):
     """Importe un ou plusieurs fichiers (PDF, image, txt) et les analyse immédiatement."""
     results = []
     upload_dir = Path(settings.upload_dir)
@@ -78,8 +96,12 @@ async def upload(files: list[UploadFile] = File(...), use_llm: bool | None = Que
             raise HTTPException(413, f"Fichier trop volumineux : {f.filename}")
         stored = upload_dir / f"{uuid.uuid4().hex}{ext}"
         stored.write_bytes(data)
-        doc = Document(filename=f.filename, stored_path=str(stored), file_size=len(data),
-                       mime_type=f.content_type or mimetypes.guess_type(f.filename)[0] or "application/octet-stream")
+        doc = Document(
+            filename=f.filename,
+            stored_path=str(stored),
+            file_size=len(data),
+            mime_type=f.content_type or mimetypes.guess_type(f.filename)[0] or "application/octet-stream",
+        )
         db.add(doc)
         db.commit()
         results.append(process_document(db, doc, data, use_llm))
@@ -87,8 +109,14 @@ async def upload(files: list[UploadFile] = File(...), use_llm: bool | None = Que
 
 
 @router.get("", response_model=list[DocumentSummary])
-def list_documents(doc_type: str | None = None, status: str | None = None, q: str | None = None,
-                   limit: int = Query(200, le=1000), offset: int = 0, db: Session = Depends(get_db)):
+def list_documents(
+    doc_type: str | None = None,
+    status: str | None = None,
+    q: str | None = None,
+    limit: int = Query(200, le=1000),
+    offset: int = 0,
+    db: Session = Depends(get_db),
+):
     stmt = select(Document).order_by(Document.created_at.desc(), Document.id.desc())
     if doc_type:
         stmt = stmt.where(Document.doc_type == doc_type)
@@ -121,6 +149,7 @@ def update_document(doc_id: int, body: DocumentUpdate, db: Session = Depends(get
         if body.doc_type not in CATEGORIES:
             raise HTTPException(400, "Type de document inconnu")
         db.add(Correction(document=doc, field_name="doc_type", old_value=doc.doc_type, new_value=body.doc_type))
+        CORRECTIONS.labels("doc_type").inc()
         doc.doc_type = body.doc_type
         # nouvelle catégorie -> nouveaux champs (on conserve les valeurs communes)
         base = doc.final_data
@@ -130,13 +159,20 @@ def update_document(doc_id: int, body: DocumentUpdate, db: Session = Depends(get
         new = dict(current)
         for k, v in body.data.items():
             if str(current.get(k)) != str(v):
-                db.add(Correction(document=doc, field_name=k,
-                                  old_value=None if current.get(k) is None else str(current.get(k)),
-                                  new_value=None if v is None else str(v)))
+                db.add(
+                    Correction(
+                        document=doc,
+                        field_name=k,
+                        old_value=None if current.get(k) is None else str(current.get(k)),
+                        new_value=None if v is None else str(v),
+                    )
+                )
+                CORRECTIONS.labels(k).inc()
             new[k] = v
         doc.corrected_data = new
     if body.validate_document:
         doc.status = "validated"
+        VALIDATIONS.inc()
         notify("document.validated", {"document_id": doc.id, "doc_type": doc.doc_type, "data": doc.final_data})
     db.commit()
     db.refresh(doc)

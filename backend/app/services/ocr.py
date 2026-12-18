@@ -1,4 +1,5 @@
 """Extraction du texte : couche texte native des PDF, sinon OCR Tesseract."""
+
 from __future__ import annotations
 
 import io
@@ -36,12 +37,12 @@ def _tesseract():
 @lru_cache
 def ocr_lang() -> str:
     """Garde uniquement les langues réellement installées (ex. 'fra' absent -> 'eng')."""
-    wanted = [l for l in settings.ocr_lang.split("+") if l]
+    wanted = [lang for lang in settings.ocr_lang.split("+") if lang]
     try:
         available = set(_tesseract().get_languages(config=""))
     except Exception:  # pragma: no cover - tesseract absent
         return settings.ocr_lang
-    kept = [l for l in wanted if l in available] or (["eng"] if "eng" in available else wanted)
+    kept = [lang for lang in wanted if lang in available] or (["eng"] if "eng" in available else wanted)
     if kept != wanted:
         log.warning("Langues OCR manquantes, utilisation de %s", "+".join(kept))
     return "+".join(kept)

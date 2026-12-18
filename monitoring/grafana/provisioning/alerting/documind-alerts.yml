@@ -1,0 +1,90 @@
+apiVersion: 1
+
+# Alertes du TP : cible indisponible (1 min), latence P95 > 500 ms (2 min), erreurs serveur > 5 % (2 min).
+# Visibles dans Grafana > Alerting > Alert rules.
+groups:
+  - orgId: 1
+    name: documind-api
+    folder: DocuMind
+    interval: 30s
+    rules:
+      - uid: documind-target-down
+        title: API DocuMind indisponible
+        condition: C
+        for: 1m
+        noDataState: Alerting
+        execErrState: Alerting
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus n'arrive plus à collecter /metrics sur {{ $labels.job }}"
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: up{job=~"documind-api.*"}
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+
+      - uid: documind-high-latency
+        title: Latence P95 supérieure à 500 ms
+        condition: C
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: "95 % des requêtes /api dépassent 500 ms sur {{ $labels.job }}"
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: histogram_quantile(0.95, sum by (job, le) (rate(http_request_duration_seconds_bucket{job=~"documind-api.*", handler=~"/api/.*"}[5m])))
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.5] }
+
+      - uid: documind-server-errors
+        title: Erreurs serveur supérieures à 5 %
+        condition: C
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: "Plus de 5 % de réponses 5xx sur {{ $labels.job }}"
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 100 * sum by (job) (rate(http_requests_total{job=~"documind-api.*", status=~"5.."}[5m])) / sum by (job) (rate(http_requests_total{job=~"documind-api.*"}[5m]))
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [5] }

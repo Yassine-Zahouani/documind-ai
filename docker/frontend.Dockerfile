@@ -1,6 +1,7 @@
 FROM python:3.12-slim
 WORKDIR /app
-RUN pip install --no-cache-dir streamlit pandas plotly requests
+COPY requirements-ui.txt .
+RUN pip install --no-cache-dir -r requirements-ui.txt
 COPY .streamlit ./.streamlit
 COPY frontend ./frontend
 EXPOSE 8501

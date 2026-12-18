@@ -1,0 +1,13 @@
+apiVersion: 1
+
+# Grafana ne lit pas /metrics directement : il interroge Prometheus, qui collecte et stocke.
+# « prometheus » est le nom du service dans docker-compose.yml.
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      timeInterval: 15s

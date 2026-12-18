@@ -4,6 +4,7 @@ Modèle principal : TF-IDF (mots + n-grammes de caractères, robuste aux erreurs
 + régression logistique, entraîné sur le corpus synthétique annoté.
 Si le modèle est peu confiant et qu'un LLM est disponible, la décision est confiée au LLM.
 """
+
 from __future__ import annotations
 
 import logging
@@ -28,11 +29,22 @@ def normalize(text: str) -> str:
 
 
 def build_pipeline() -> Pipeline:
-    features = FeatureUnion([
-        ("word", TfidfVectorizer(preprocessor=normalize, ngram_range=(1, 2), min_df=2, sublinear_tf=True)),
-        ("char", TfidfVectorizer(preprocessor=normalize, analyzer="char_wb", ngram_range=(3, 5),
-                                 min_df=2, sublinear_tf=True, max_features=30000)),
-    ])
+    features = FeatureUnion(
+        [
+            ("word", TfidfVectorizer(preprocessor=normalize, ngram_range=(1, 2), min_df=2, sublinear_tf=True)),
+            (
+                "char",
+                TfidfVectorizer(
+                    preprocessor=normalize,
+                    analyzer="char_wb",
+                    ngram_range=(3, 5),
+                    min_df=2,
+                    sublinear_tf=True,
+                    max_features=30000,
+                ),
+            ),
+        ]
+    )
     return Pipeline([("features", features), ("clf", LogisticRegression(max_iter=2000, C=5.0))])
 
 

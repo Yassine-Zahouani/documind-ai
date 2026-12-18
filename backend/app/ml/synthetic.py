@@ -3,33 +3,121 @@
 Sert à : (1) entraîner le classifieur, (2) produire des PDF/images de démonstration,
 (3) évaluer quantitativement l'extraction (on connaît les valeurs attendues).
 """
+
 from __future__ import annotations
 
 import random
 from datetime import date, timedelta
 
-FIRST = ["Yassine", "Salma", "Karim", "Fatima", "Youssef", "Imane", "Mehdi", "Nadia", "Omar", "Leila",
-         "Julien", "Claire", "Thomas", "Sophie", "Hamza", "Sara", "Adam", "Ines", "Rachid", "Amina"]
-LAST = ["El Amrani", "Benali", "Martin", "Dubois", "Tazi", "Alaoui", "Bernard", "Chraibi", "Lefèvre",
-        "Idrissi", "Moreau", "Bennani", "Laurent", "Ouazzani", "Garcia", "Fassi"]
-COMPANIES = ["TechNova SARL", "Atlas Distribution SA", "Maghreb Services", "Société Générale d'Études",
-             "Bureau Plus", "Cloudify SAS", "Imprimerie Al Andalous", "Green Energy Maroc",
-             "Datalink Solutions", "Optima Conseil", "Café Central SARL", "Transports Rapides"]
-SCHOOLS = ["Université Hassan II", "École Nationale Supérieure d'Informatique", "Lycée Victor Hugo",
-           "Faculté des Sciences de Rabat", "Institut Supérieur de Gestion"]
+FIRST = [
+    "Yassine",
+    "Salma",
+    "Karim",
+    "Fatima",
+    "Youssef",
+    "Imane",
+    "Mehdi",
+    "Nadia",
+    "Omar",
+    "Leila",
+    "Julien",
+    "Claire",
+    "Thomas",
+    "Sophie",
+    "Hamza",
+    "Sara",
+    "Adam",
+    "Ines",
+    "Rachid",
+    "Amina",
+]
+LAST = [
+    "El Amrani",
+    "Benali",
+    "Martin",
+    "Dubois",
+    "Tazi",
+    "Alaoui",
+    "Bernard",
+    "Chraibi",
+    "Lefèvre",
+    "Idrissi",
+    "Moreau",
+    "Bennani",
+    "Laurent",
+    "Ouazzani",
+    "Garcia",
+    "Fassi",
+]
+COMPANIES = [
+    "TechNova SARL",
+    "Atlas Distribution SA",
+    "Maghreb Services",
+    "Société Générale d'Études",
+    "Bureau Plus",
+    "Cloudify SAS",
+    "Imprimerie Al Andalous",
+    "Green Energy Maroc",
+    "Datalink Solutions",
+    "Optima Conseil",
+    "Café Central SARL",
+    "Transports Rapides",
+]
+SCHOOLS = [
+    "Université Hassan II",
+    "École Nationale Supérieure d'Informatique",
+    "Lycée Victor Hugo",
+    "Faculté des Sciences de Rabat",
+    "Institut Supérieur de Gestion",
+]
 CITIES = ["Casablanca", "Rabat", "Marrakech", "Fès", "Tanger", "Paris", "Lyon", "Agadir"]
 STREETS = ["rue des Lilas", "avenue Mohammed V", "boulevard Zerktouni", "rue de la Paix", "avenue Hassan II"]
-ITEMS = ["Licence logicielle", "Maintenance serveur", "Ramette papier A4", "Prestation de conseil",
-         "Formation Python", "Écran 27 pouces", "Abonnement cloud", "Cartouche d'encre", "Audit sécurité"]
-FORMS = ["Formulaire d'inscription", "Demande de bourse", "Fiche de renseignements",
-         "Formulaire de demande de carte", "Demande d'adhésion", "Formulaire de réclamation"]
-ATTEST = [("travail", "ATTESTATION DE TRAVAIL"), ("scolarité", "ATTESTATION DE SCOLARITÉ"),
-          ("domicile", "ATTESTATION DE DOMICILE"), ("stage", "ATTESTATION DE STAGE"),
-          ("salaire", "ATTESTATION DE SALAIRE")]
-CONTRACTS = [("travail", "CONTRAT DE TRAVAIL À DURÉE INDÉTERMINÉE"), ("prestation", "CONTRAT DE PRESTATION DE SERVICES"),
-             ("bail", "CONTRAT DE BAIL D'HABITATION"), ("stage", "CONVENTION DE STAGE")]
-MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
-          "octobre", "novembre", "décembre"]
+ITEMS = [
+    "Licence logicielle",
+    "Maintenance serveur",
+    "Ramette papier A4",
+    "Prestation de conseil",
+    "Formation Python",
+    "Écran 27 pouces",
+    "Abonnement cloud",
+    "Cartouche d'encre",
+    "Audit sécurité",
+]
+FORMS = [
+    "Formulaire d'inscription",
+    "Demande de bourse",
+    "Fiche de renseignements",
+    "Formulaire de demande de carte",
+    "Demande d'adhésion",
+    "Formulaire de réclamation",
+]
+ATTEST = [
+    ("travail", "ATTESTATION DE TRAVAIL"),
+    ("scolarité", "ATTESTATION DE SCOLARITÉ"),
+    ("domicile", "ATTESTATION DE DOMICILE"),
+    ("stage", "ATTESTATION DE STAGE"),
+    ("salaire", "ATTESTATION DE SALAIRE"),
+]
+CONTRACTS = [
+    ("travail", "CONTRAT DE TRAVAIL À DURÉE INDÉTERMINÉE"),
+    ("prestation", "CONTRAT DE PRESTATION DE SERVICES"),
+    ("bail", "CONTRAT DE BAIL D'HABITATION"),
+    ("stage", "CONVENTION DE STAGE"),
+]
+MONTHS = [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+]
 
 
 def _person(r):
@@ -81,7 +169,7 @@ def gen_facture(r):
     rate = r.choice([0.20, 0.20, 0.10, 0.14])
     tva = round(ht * rate, 2)
     ttc = round(ht + tva, 2)
-    fiscal = (f"ICE : {r.randint(10**14, 10**15-1)}" if cur == "MAD" else f"SIRET : {r.randint(10**13, 10**14-1)}")
+    fiscal = f"ICE : {r.randint(10**14, 10**15-1)}" if cur == "MAD" else f"SIRET : {r.randint(10**13, 10**14-1)}"
     text = f"""{supplier}
 {_address(r)}
 {fiscal}
@@ -104,9 +192,16 @@ Total TTC : {_fmt_amount(r, ttc)} {sym}
 Conditions de paiement : virement bancaire à {r.choice([15, 30, 45])} jours.
 Merci pour votre confiance."""
     fields = {
-        "numero_facture": num, "date_facture": d.isoformat(), "date_echeance": due.isoformat(),
-        "fournisseur": supplier, "client": client, "montant_ht": ht, "montant_tva": tva,
-        "montant_ttc": ttc, "devise": cur, "identifiant_fiscal": fiscal.split(": ")[1],
+        "numero_facture": num,
+        "date_facture": d.isoformat(),
+        "date_echeance": due.isoformat(),
+        "fournisseur": supplier,
+        "client": client,
+        "montant_ht": ht,
+        "montant_tva": tva,
+        "montant_ttc": ttc,
+        "devise": cur,
+        "identifiant_fiscal": fiscal.split(": ")[1],
     }
     return text, fields
 
@@ -138,8 +233,15 @@ Fait à {city}, le {_fmt_date(r, d)}
 
 Signature et cachet
 {signer}"""
-    fields = {"type_attestation": kind, "beneficiaire": person, "organisme": org, "signataire": signer,
-              "date_emission": d.isoformat(), "lieu": city, "reference": ref}
+    fields = {
+        "type_attestation": kind,
+        "beneficiaire": person,
+        "organisme": org,
+        "signataire": signer,
+        "date_emission": d.isoformat(),
+        "lieu": city,
+        "reference": ref,
+    }
     return text, fields
 
 
@@ -167,8 +269,17 @@ Pièces jointes : copie CIN, photo d'identité
 Je certifie l'exactitude des informations ci-dessus.
 
 Date : {_fmt_date(r, d)}          Signature du demandeur"""
-    fields = {"titre_formulaire": title, "nom": last, "prenom": first, "date_naissance": birth.isoformat(),
-              "adresse": addr, "email": email, "telephone": phone, "date_formulaire": d.isoformat(), "reference": ref}
+    fields = {
+        "titre_formulaire": title,
+        "nom": last,
+        "prenom": first,
+        "date_naissance": birth.isoformat(),
+        "adresse": addr,
+        "email": email,
+        "telephone": phone,
+        "date_formulaire": d.isoformat(),
+        "reference": ref,
+    }
     return text, fields
 
 
@@ -204,8 +315,16 @@ Chaque partie peut résilier le présent contrat moyennant un préavis d'un mois
 Fait en deux exemplaires à {r.choice(CITIES)}, le {_fmt_date(r, sign)}
 
 Lu et approuvé — Signatures des parties"""
-    fields = {"type_contrat": kind, "partie_1": p1, "partie_2": p2, "date_signature": sign.isoformat(),
-              "date_debut": start.isoformat(), "duree": dur, "montant": amount, "reference": ref}
+    fields = {
+        "type_contrat": kind,
+        "partie_1": p1,
+        "partie_2": p2,
+        "date_signature": sign.isoformat(),
+        "date_debut": start.isoformat(),
+        "duree": dur,
+        "montant": amount,
+        "reference": ref,
+    }
     return text, fields
 
 
@@ -236,8 +355,13 @@ De plus en plus d'organisations adoptent des outils d'automatisation pour gagner
     return r.choice(templates), {}
 
 
-GENERATORS = {"facture": gen_facture, "attestation": gen_attestation, "formulaire": gen_formulaire,
-              "contrat": gen_contrat, "autre": gen_autre}
+GENERATORS = {
+    "facture": gen_facture,
+    "attestation": gen_attestation,
+    "formulaire": gen_formulaire,
+    "contrat": gen_contrat,
+    "autre": gen_autre,
+}
 
 OCR_CONFUSIONS = {"o": "0", "l": "1", "e": "c", "a": "à", "i": "l", "m": "rn", "S": "5"}
 

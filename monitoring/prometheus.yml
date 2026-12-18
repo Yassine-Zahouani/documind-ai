@@ -1,0 +1,21 @@
+# Prometheus interroge /metrics toutes les 15 s et stocke chaque mesure en série temporelle.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # API déployée sur Azure App Service (HTTPS)
+  - job_name: documind-api-azure
+    scheme: https
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - "documind-ai.azurewebsites.net"
+
+  # API lancée sur ce poste (uvicorn sur le port 8000), vue depuis le conteneur Docker
+  - job_name: documind-api-local
+    scheme: http
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - "host.docker.internal:8000"

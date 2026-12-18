@@ -1,4 +1,5 @@
 """Orchestration : texte -> classification -> extraction (règles + LLM) -> fusion."""
+
 from __future__ import annotations
 
 import logging
@@ -6,6 +7,7 @@ import time
 from dataclasses import dataclass, field
 
 from ..config import settings
+from ..monitoring import CLASSIFICATIONS, CONFIDENCE
 from .categories import fields_for
 from .classifier import classify
 from .extractor import extract_rules, parse_amount, parse_date
@@ -58,6 +60,9 @@ def analyze_text(text: str, use_llm: bool | None = None, doc_type: str | None = 
         cls = Classification(doc_type, 1.0, "user", {})
     else:
         cls = classify(text, use_llm=use_llm)
+    CLASSIFICATIONS.labels(cls.doc_type, cls.method).inc()
+    if cls.method != "user":
+        CONFIDENCE.observe(cls.confidence)
     rules = extract_rules(text, cls.doc_type)
     data, method = rules, "rules"
 

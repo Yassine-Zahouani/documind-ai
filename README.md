@@ -70,9 +70,15 @@ backend/app/
   routers/             documents.py (CRUD, upload, corrections) · misc.py (export, stats, analyze, health)
   services/            ocr · classifier · extractor · llm · pipeline · exporter · notifier · categories
   ml/synthetic.py      générateur de corpus annoté (entraînement + évaluation)
+  ml/train.py          entraînement suivi par MLflow, sélection et validation du modèle
+  monitoring.py        métriques Prometheus exposées sur /metrics
 frontend/app.py        interface Streamlit (5 pages)
 n8n/workflows/         3 workflows importables
-docs/                  rapport d'expérimentation et guide n8n
+tests/                 tests Pytest (API, pipeline, extraction, LLM, MLOps)
+performance/           test de charge JMeter + vérification des seuils
+monitoring/            Prometheus + Grafana (tableau de bord et alertes)
+.github/workflows/     pipeline CI/CD (qualité, tests, SonarQube, entraînement, performance, Azure)
+docs/                  rapport d'expérimentation, guide n8n, chaîne MLOps
 ```
 
 ## 🚀 Installation
@@ -94,7 +100,8 @@ Prérequis : Python 3.11+, [Tesseract](https://github.com/UB-Mannheim/tesseract/
 **français** (`fra.traineddata`), PostgreSQL.
 
 ```bash
-pip install -r requirements.txt
+python -m venv .venv && .venv\Scripts\activate     # Linux/macOS : source .venv/bin/activate
+pip install -r requirements-dev.txt                  # API + interface + outils (MLflow, tests, qualité)
 cp .env.example .env
 ```
 
@@ -163,6 +170,14 @@ Documentation interactive complète : `/docs`.
 | `03_rapport_quotidien` | Cron 18 h, jours ouvrés | Statistiques + export CSV des validés, rapport par e-mail |
 
 Import et configuration : [docs/n8n.md](docs/n8n.md).
+
+## ♻️ MLOps : CI/CD, entraînement continu et monitoring
+
+Chaque push sur `main` déclenche GitHub Actions : Ruff + Black, Pytest (couverture 91 %), SonarQube Cloud,
+réentraînement MLflow avec sélection du meilleur modèle (seuil F1 0,90), test de charge JMeter
+(P95 ≤ 500 ms), puis déploiement sur Azure App Service. Prometheus et Grafana surveillent l'API en production.
+
+API en production : https://documind-ai.azurewebsites.net/docs · Détails : **[docs/MLOPS.md](docs/MLOPS.md)**.
 
 ## 🧪 Expérimentations
 

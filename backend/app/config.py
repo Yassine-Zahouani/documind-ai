@@ -1,4 +1,5 @@
 """Configuration centralisée (variables d'environnement / fichier .env)."""
+
 from pathlib import Path
 from typing import Literal
 
