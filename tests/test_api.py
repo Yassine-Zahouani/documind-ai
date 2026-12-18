@@ -106,3 +106,18 @@ def test_analyze_endpoint(client):
     r = client.post("/api/analyze", json={"text": FACTURE_TXT.decode(), "use_llm": False})
     assert r.status_code == 200 and r.json()["doc_type"] == "facture"
     assert client.post("/api/analyze", json={"text": "  "}).status_code == 400
+
+
+def test_upload_path_traversal_is_neutralised(client):
+    """Un nom de fichier malveillant ne doit jamais sortir du dossier de stockage."""
+    from pathlib import Path
+
+    from backend.app.config import settings
+    from backend.app.database import SessionLocal
+    from backend.app.models import Document
+
+    doc = _upload(client, "../../evil.txt", FACTURE_TXT)
+    with SessionLocal() as db:
+        stored = Path(db.get(Document, doc["id"]).stored_path)
+    assert stored.parent == Path(settings.upload_dir).resolve()
+    assert stored.suffix == ".txt" and "evil" not in stored.name

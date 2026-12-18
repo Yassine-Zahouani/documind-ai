@@ -95,11 +95,13 @@ def candidates() -> dict[str, tuple[Pipeline, dict]]:
     words_chars = lambda: FeatureUnion([("word", _word_tfidf()), ("char", _char_tfidf())])  # noqa: E731
     return {
         "LogisticRegression": (
-            Pipeline([("features", words_chars()), ("clf", LogisticRegression(C=5.0, max_iter=2000))]),
+            Pipeline([("features", words_chars()), ("clf", LogisticRegression(C=5.0, max_iter=2000, random_state=42))]),
             {"features": "tfidf mots(1-2) + caracteres(3-5)", "C": 5.0, "max_iter": 2000},
         ),
         "LinearSVC_calibrated": (
-            Pipeline([("features", words_chars()), ("clf", CalibratedClassifierCV(LinearSVC(C=1.0), cv=3))]),
+            Pipeline(
+                [("features", words_chars()), ("clf", CalibratedClassifierCV(LinearSVC(C=1.0, random_state=42), cv=3))]
+            ),
             {"features": "tfidf mots(1-2) + caracteres(3-5)", "C": 1.0, "calibration_cv": 3},
         ),
         "ComplementNB": (

@@ -17,7 +17,8 @@ DEFAULT_MODELS = {
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    database_url: str = "postgresql+psycopg2://documind:documind@localhost:5432/documind"
+    # aucun identifiant dans le code : PostgreSQL est configuré par DATABASE_URL (.env, Docker, Azure)
+    database_url: str = "sqlite:///./documind.db"
     upload_dir: str = "./storage/uploads"
 
     ocr_lang: str = "fra+eng"

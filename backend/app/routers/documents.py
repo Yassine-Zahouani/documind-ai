@@ -27,6 +27,8 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
 ALLOWED = IMAGE_EXT | {".pdf", ".txt"}
+# extension -> constante du serveur : le nom stocké ne contient jamais de texte fourni par l'utilisateur
+SAFE_EXT = {ext: ext for ext in sorted(ALLOWED)}
 MAX_SIZE = 20 * 1024 * 1024
 
 
@@ -79,6 +81,15 @@ def process_document(db: Session, doc: Document, data: bytes, use_llm: bool | No
     return doc
 
 
+def _safe_upload_path(upload_dir: Path, ext: str) -> Path:
+    """Chemin de stockage : identifiant aléatoire + extension autorisée, toujours dans upload_dir."""
+    root = upload_dir.resolve()
+    stored = (root / f"{uuid.uuid4().hex}{ext}").resolve()
+    if stored.parent != root:  # garde-fou contre toute traversée de répertoire
+        raise HTTPException(400, "Nom de fichier invalide")
+    return stored
+
+
 @router.post("/upload", response_model=list[DocumentOut])
 async def upload(
     files: list[UploadFile] = File(...), use_llm: bool | None = Query(None), db: Session = Depends(get_db)
@@ -88,13 +99,13 @@ async def upload(
     upload_dir = Path(settings.upload_dir)
     upload_dir.mkdir(parents=True, exist_ok=True)
     for f in files:
-        ext = Path(f.filename or "").suffix.lower()
-        if ext not in ALLOWED:
+        ext = SAFE_EXT.get(Path(f.filename or "").suffix.lower())
+        if ext is None:
             raise HTTPException(400, f"Format non supporté : {f.filename}")
         data = await f.read()
         if len(data) > MAX_SIZE:
             raise HTTPException(413, f"Fichier trop volumineux : {f.filename}")
-        stored = upload_dir / f"{uuid.uuid4().hex}{ext}"
+        stored = _safe_upload_path(upload_dir, ext)
         stored.write_bytes(data)
         doc = Document(
             filename=f.filename,
